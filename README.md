@@ -66,6 +66,13 @@ reachable from the network.
 
 **4. Apply the schema and generate the client**
 
+These setup steps assume a fresh database. If you have shop data from
+the earlier `dev` branch, keep that database and its volume separate from
+this preview. The first migration creates the new schema from scratch.
+Before upgrading existing data, rehearse the conversion on a restored copy
+and reconcile invoice balances, supplier payments and item stock against
+batch balances. The fresh-database setup does not perform that conversion.
+
 ```bash
 npx prisma migrate deploy
 npx prisma generate

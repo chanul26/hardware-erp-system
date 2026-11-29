@@ -75,6 +75,19 @@ describe("BUG-001 — the server owns the money", () => {
     expect(Number(after.stockQty)).toBe(10);
   });
 
+  it("keeps both stock balances intact when a selected batch belongs to another item", async () => {
+    const item = await makeItem();
+    const other = await makeItem();
+    await addStock(item.id, 3);
+    const batch = await addStock(other.id, 4);
+    const response = await createBill(jsonRequest("/api/bills", {
+      items: [{ id: item.id, batchId: batch.id, quantity: 1, price: 150 }],
+    }), {});
+    expect(response.status).toBe(400);
+    expect(await stockDiscrepancies()).toEqual([]);
+    expect(await prisma.bill.count()).toBe(0);
+  });
+
   it("ignores client-supplied totals and recomputes them", async () => {
     const item = await makeItem();
     await addStock(item.id, 10, 100, 150);

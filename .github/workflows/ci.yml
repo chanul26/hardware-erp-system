@@ -27,6 +27,7 @@ jobs:
 
     env:
       DATABASE_URL: "postgresql://erp_user:erp_password@localhost:5432/hardware_erp_test?schema=public"
+      TEST_DATABASE_URL: "postgresql://erp_user:erp_password@localhost:5432/hardware_erp_test?schema=public"
       DIRECT_URL: "postgresql://erp_user:erp_password@localhost:5432/hardware_erp_test?schema=public"
       NEXTAUTH_SECRET: "ci-only-secret-not-used-anywhere-else"
       NEXTAUTH_URL: "http://localhost:3001"

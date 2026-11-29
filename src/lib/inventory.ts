@@ -147,6 +147,7 @@ export async function consumeFifo(
  */
 export async function consumeBatch(
   tx: Tx,
+  itemId: string,
   batchId: string,
   quantity: Prisma.Decimal,
   itemName = "item"
@@ -163,15 +164,15 @@ export async function consumeBatch(
   >`
     UPDATE "PurchaseBatch"
        SET "remainingQty" = "remainingQty" - ${quantity.toString()}::decimal
-     WHERE "id" = ${batchId}
+     WHERE "id" = ${batchId} AND "itemId" = ${itemId}
        AND "remainingQty" >= ${quantity.toString()}::decimal
     RETURNING "id", "remainingQty", "buyingPrice", "sellingPrice",
               "warrantyMonths", "supplierId"
   `;
 
   if (rows.length === 0) {
-    const batch = await tx.purchaseBatch.findUnique({
-      where: { id: batchId },
+    const batch = await tx.purchaseBatch.findFirst({
+      where: { id: batchId, itemId },
       select: { remainingQty: true },
     });
 

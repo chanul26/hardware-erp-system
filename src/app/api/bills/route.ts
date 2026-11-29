@@ -95,7 +95,7 @@ async function prepareSaleLine(
 
   // Draw stock from the chosen batch, or FIFO across the oldest layers.
   const allocations: FifoAllocation[] = line.batchId
-    ? [await consumeBatch(tx, line.batchId, quantity, item.name)]
+    ? [await consumeBatch(tx, item.id, line.batchId, quantity, item.name)]
     : await consumeFifo(tx, line.id, quantity, item.name);
 
   // One queue per cart line, shared across every FIFO split of it.
