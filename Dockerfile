@@ -22,6 +22,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV NEXTAUTH_SECRET="build-time-placeholder-not-used-at-runtime"
 RUN npm run build
 
+# Keep the full locked runtime dependency tree for the Prisma migration CLI.
+FROM builder AS runtime-deps
+RUN npm prune --omit=dev --ignore-scripts --offline --no-audit --no-fund
+
 # ── Stage 3: runtime ───────────────────────────────────────────────────
 FROM node:24-alpine AS runner
 # The shop's day is a Colombo day, and every daily total — takings, banking,
@@ -49,8 +53,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 # start. Without these the app boots against whatever the database happens to
 # contain, which is how the schema and code drift apart.
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/prisma ./node_modules/prisma
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=runtime-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 # Note: node_modules/.bin/prisma is a symlink, and COPY dereferences it into a
 # real file in .bin/ — the CLI then looks for its sibling .wasm files next to
 # itself and cannot find them. The entrypoint invokes build/index.js directly
