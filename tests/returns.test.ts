@@ -228,3 +228,18 @@ describe("Returns", () => {
     expect(body.data.billItems[0].availableToReturn).toBe(4);
   });
 });
+
+it("caps cumulative fractional credits at the discounted price", async () => {
+  const sale = await readJson(await billsPost(jsonRequest("/api/bills", {
+    items: [{ id: itemId, quantity: 2.5, price: 150 }], discount: 25,
+  }), {}));
+  expect(sale.status).toBe(201);
+  const line = await prisma.billItem.findFirstOrThrow({ where: { billId: sale.body.data.id } });
+  for (const [quantity, expected] of [[-0.5, -70], [-2, -280]]) {
+    const result = await readJson(await billsPost(jsonRequest("/api/bills", {
+      items: [{ id: itemId, quantity, price: 150, originalBillItemId: line.id, isReturn: true }],
+    }), {}));
+    expect(result.status).toBe(201);
+    expect(Number(result.body.data.totalAmount)).toBe(expected);
+  }
+});

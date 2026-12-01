@@ -20,10 +20,10 @@ export const POST = route("POST /api/items/mixing", async (req) => {
 
   const item = await prisma.item.findUnique({
     where: { id: body.itemId },
-    select: { id: true, name: true, isActive: true },
+    select: { id: true, name: true, category: true, isActive: true },
   });
 
-  if (!item) throw notFound("Item not found.");
+  if (!item?.isActive || !item.category?.toLowerCase().includes("paint")) throw notFound("Item not found.");
 
   const quantity = dec(body.quantity);
 

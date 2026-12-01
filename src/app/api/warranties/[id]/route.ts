@@ -33,6 +33,10 @@ export async function PATCH(
         }
       );
     }
+    if (!["ADMIN", "MANAGER"].includes(session.user.role)) {
+      return NextResponse.json({ error: "Manager access required." }, { status: 403 });
+    }
+
 
     const body =
       await req.json();

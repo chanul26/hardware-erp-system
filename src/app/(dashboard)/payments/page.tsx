@@ -1,3 +1,4 @@
+import { requireManager } from "@/lib/authz";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { Wallet, ArrowDownRight, ArrowUpRight, AlertCircle } from "lucide-react";
@@ -11,6 +12,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function PaymentsLedgerPage() {
+  await requireManager();
   let customerPayments: any[] = [];
   let supplierPayments: any[] = [];
   let fetchError = false;
@@ -63,7 +65,7 @@ export default async function PaymentsLedgerPage() {
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden flex flex-col">
           <div className="p-4 border-b border-border bg-green-500/10 flex items-center gap-2">
             <ArrowDownRight className="h-5 w-5 text-green-600" />
-            <h3 className="font-bold text-green-700 dark:text-green-500">Cash In (From Customers)</h3>
+            <h3 className="font-bold text-green-700 dark:text-green-500">Customer payments and refunds</h3>
           </div>
           
           <div className="overflow-x-auto flex-1">
@@ -98,7 +100,7 @@ export default async function PaymentsLedgerPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 font-bold text-green-600 dark:text-green-500 text-right">
-                        + Rs. {Number(payment.amount).toFixed(2)}
+                        {Number(payment.amount) < 0 ? "Refund −" : "+"} Rs. {Math.abs(Number(payment.amount)).toFixed(2)}
                       </td>
                     </tr>
                   ))
@@ -112,7 +114,7 @@ export default async function PaymentsLedgerPage() {
         <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden flex flex-col">
           <div className="p-4 border-b border-border bg-destructive/10 flex items-center gap-2">
             <ArrowUpRight className="h-5 w-5 text-destructive" />
-            <h3 className="font-bold text-destructive">Cash Out (To Suppliers)</h3>
+            <h3 className="font-bold text-destructive">Supplier payments and reversals</h3>
           </div>
           
           <div className="overflow-x-auto flex-1">
@@ -147,7 +149,7 @@ export default async function PaymentsLedgerPage() {
                         </span>
                       </td>
                       <td className="px-4 py-3 font-bold text-destructive text-right">
-                        - Rs. {Number(payment.amount).toFixed(2)}
+                        {Number(payment.amount) < 0 ? "Reversal +" : "−"} Rs. {Math.abs(Number(payment.amount)).toFixed(2)}
                       </td>
                     </tr>
                   ))

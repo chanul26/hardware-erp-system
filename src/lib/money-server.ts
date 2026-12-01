@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { cashEffect, startOfDay } from "@/lib/money";
+import { cashEffect } from "@/lib/money";
 
 // Server-only money helpers. Kept out of lib/money.ts because that module is
 // imported by client components, and pulling Prisma in there would drag the
@@ -40,7 +40,7 @@ export async function computeCashInHand(
   });
 
   const cashStart = settings?.cashTrackingStartDate
-    ? startOfDay(settings.cashTrackingStartDate)
+    ? settings.cashTrackingStartDate
     : null;
 
   const openingFloat = Number(settings?.openingCashFloat ?? 0);

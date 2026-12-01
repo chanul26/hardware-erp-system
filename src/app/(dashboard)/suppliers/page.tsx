@@ -10,6 +10,9 @@ export default function SuppliersPage() {
 
   // Settlement Modal State
   const [settleOpen, setSettleOpen] = useState(false);
+  const [cheque, setCheque] = useState({ chequeNumber: "", bankName: "", chequeDate: "" });
+  const [method, setMethod] = useState("CASH");
+  const [drawer, setDrawer] = useState("");
   const [settleAmount, setSettleAmount] = useState("");
   const [selectedSupplier, setSelectedSupplier] = useState<any | null>(null);
   const [isSettling, setIsSettling] = useState(false);
@@ -47,6 +50,8 @@ export default function SuppliersPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         supplierId: selectedSupplier.id,
+        ...(method === "CHEQUE" ? cheque : {}),
+        method, drawerAmount: method === "CASH" ? Number(drawer) : 0,
         amount: Number(settleAmount)
       })
     });
@@ -143,7 +148,7 @@ export default function SuppliersPage() {
                     <td className="px-6 py-4 text-center">
                         {supplier.totalDebt > 0 && (
                             <button
-                                onClick={() => { setSelectedSupplier(supplier); setSettleAmount(""); setSettleOpen(true); }}
+                                onClick={() => { setSelectedSupplier(supplier); setSettleAmount(""); setMethod("CASH"); setCheque({ chequeNumber: "", bankName: "", chequeDate: "" }); setDrawer(""); setSettleOpen(true); }}
                                 className="bg-primary text-primary-foreground px-3 py-1.5 rounded-md text-xs font-bold hover:bg-primary/90 transition shadow-sm"
                             >
                                 Issue Payment
@@ -173,19 +178,32 @@ export default function SuppliersPage() {
             <label className="block text-sm font-medium mb-2">Payment Amount (Rs.)</label>
             <input
               type="number"
-              placeholder="Enter Cash/Cheque Amount"
+              placeholder="Enter payment amount"
               className="border border-input p-3 w-full mb-6 rounded-md focus:ring-2 focus:ring-primary font-bold bg-background"
               value={settleAmount}
               onChange={(e) => setSettleAmount(e.target.value)}
             />
 
+            <label className="block">Payment method
+              <select value={method} onChange={e => setMethod(e.target.value)}>
+                <option value="CASH">Cash</option><option value="CHEQUE">Cheque</option><option value="BANK_TRANSFER">Bank transfer</option><option value="CARD">Card</option>
+              </select>
+            </label>
+            {method === "CHEQUE" && <div className="grid gap-2">
+              <input aria-label="Cheque number" placeholder="Cheque number" value={cheque.chequeNumber} onChange={e => setCheque({ ...cheque, chequeNumber: e.target.value })} />
+              <input aria-label="Bank name" placeholder="Bank name" value={cheque.bankName} onChange={e => setCheque({ ...cheque, bankName: e.target.value })} />
+              <input aria-label="Cheque date" type="date" value={cheque.chequeDate} onChange={e => setCheque({ ...cheque, chequeDate: e.target.value })} />
+            </div>}
+            {method === "CASH" && <label className="block">Amount from shop drawer
+              <input type="number" min="0" max={settleAmount} value={drawer} onChange={e => setDrawer(e.target.value)} />
+            </label>}
             <div className="flex justify-end gap-3 pt-4 border-t border-border">
               <button onClick={() => setSettleOpen(false)} className="px-4 py-2 text-foreground border border-input rounded-md hover:bg-muted font-medium transition">
                 Cancel
               </button>
               <button 
                 onClick={handleSettleDebt} 
-                disabled={isSettling}
+                disabled={isSettling || (method === "CASH" && (Number(drawer) < 0 || Number(drawer) > Number(settleAmount)))}
                 className="bg-primary text-primary-foreground px-6 py-2 rounded-md font-bold disabled:opacity-50 transition hover:bg-primary/90 flex items-center gap-2"
               >
                 {isSettling && <Loader2 className="h-4 w-4 animate-spin"/>}

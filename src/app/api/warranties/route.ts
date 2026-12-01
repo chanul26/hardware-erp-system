@@ -35,6 +35,10 @@ export async function GET(req: Request) {
         }
       );
     }
+    if (!["ADMIN", "MANAGER"].includes(session.user.role)) {
+      return NextResponse.json({ error: "Manager access required." }, { status: 403 });
+    }
+
 
     const { searchParams } =
       new URL(req.url);

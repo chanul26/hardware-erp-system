@@ -44,7 +44,7 @@ export default function NavLinks({ role }: { role: Role }) {
         item.label
       );
     if (role === "CASHIER")
-      return ["Billing", "Customers", "Warranty"].includes(item.label);
+      return ["Billing", "Customers"].includes(item.label);
     return false;
   });
 

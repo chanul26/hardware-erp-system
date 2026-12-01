@@ -12,6 +12,7 @@ declare module "next-auth" {
     } & DefaultSession["user"];
   }
   interface User {
+    accountRevision: number;
     id: string;
     role: string;
   }
@@ -19,6 +20,7 @@ declare module "next-auth" {
 
 declare module "next-auth/jwt" {
   interface JWT {
+    accountRevision?: number;
     id: string;
     role: string;
   }
@@ -103,6 +105,7 @@ export const authOptions: AuthOptions = {
           email: user.email,
           name: user.name,
           role: user.role,
+          accountRevision: user.updatedAt.getTime(),
         };
       },
     }),
@@ -116,6 +119,7 @@ export const authOptions: AuthOptions = {
       if (user) {
         token.id = user.id;
         token.role = user.role;
+        token.accountRevision = user.accountRevision;
       }
       return token;
     },
@@ -134,10 +138,10 @@ export const authOptions: AuthOptions = {
       // request instead of at the next sign-in.
       const current = await prisma.user.findUnique({
         where: { id: token.id },
-        select: { id: true, role: true, isActive: true },
+        select: { id: true, role: true, isActive: true, updatedAt: true },
       });
 
-      if (!current || !current.isActive) {
+      if (!current || !current.isActive || current.updatedAt.getTime() !== token.accountRevision) {
         // Null rather than a session with the user stripped out: callers guard
         // with `if (!session)` and then reach straight for `session.user.role`,
         // so a user-less session object would turn a stale token into a crash

@@ -58,7 +58,7 @@ export default withAuth(
 
     // Root: send a signed-in user to their home screen.
     if (path === "/") {
-      return token && role
+      return !req.nextUrl.searchParams.has("reauth") && token && role
         ? NextResponse.redirect(new URL(HOME_FOR[role] ?? "/billing", req.url))
         : NextResponse.next();
     }

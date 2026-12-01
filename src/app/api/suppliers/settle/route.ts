@@ -40,7 +40,9 @@ export const POST = route("POST /api/suppliers/settle", async (req) => {
     ? drawerTotal.div(dec(body.amount))
     : dec(0);
 
+  const chequeGroup = body.method === "CHEQUE" ? crypto.randomUUID() : null;
   const result = await prisma.$transaction(async (tx) => {
+    let firstPaymentId: string | undefined;
     let drawerLeft = drawerTotal;
     const orders = await tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "PurchaseOrder"
@@ -78,20 +80,23 @@ export const POST = route("POST /api/suppliers/settle", async (req) => {
       // The last order settled takes whatever drawer money is left rather than
       // its rounded share, so the parts always add back up to the total.
       const drawerForThisOrder = Prisma.Decimal.min(
-        amount.mul(drawerShare).toDecimalPlaces(2),
+        amount.eq(remaining) ? drawerLeft : amount.mul(drawerShare).toDecimalPlaces(2),
+        amount,
         drawerLeft
       );
 
-      await tx.supplierPayment.create({
+      const payment = await tx.supplierPayment.create({
         data: {
           purchaseOrderId: id,
           supplierId: supplier.id,
           amount,
           method: body.method as PaymentMethod,
           drawerAmount: drawerForThisOrder,
+          chequeGroup,
         },
       });
 
+      firstPaymentId ??= payment.id;
       drawerLeft = drawerLeft.minus(drawerForThisOrder);
 
       await syncPurchaseOrderPaymentState(tx, id);
@@ -105,6 +110,12 @@ export const POST = route("POST /api/suppliers/settle", async (req) => {
       throw badRequest(`Nothing is currently owed to ${supplier.name}.`);
     }
 
+    if (chequeGroup && firstPaymentId) {
+      if (remaining.gt(0)) throw badRequest("Cheque exceeds the outstanding balance.");
+      await tx.supplierCheque.create({
+        data: { supplierPaymentId: firstPaymentId, amount: applied, bank: body.bankName!, chequeNumber: body.chequeNumber!, chequeDate: new Date(body.chequeDate!) },
+      });
+    }
     return {
       applied,
       unapplied: remaining,

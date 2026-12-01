@@ -1,6 +1,6 @@
 import { BillStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { notFound, ok, parseBody, parseQuery, route } from "@/lib/api";
+import { conflict, notFound, ok, parseBody, parseQuery, route } from "@/lib/api";
 import { requireManager, requireStaff } from "@/lib/authz";
 import {
   customerCreateSchema,
@@ -184,7 +184,14 @@ export const DELETE = route("DELETE /api/customers", async (req) => {
     return ok({ removed: true, archived: false, name: customer.name });
   }
 
-  await prisma.customer.update({ where: { id }, data: { isActive: false } });
+  const archived = await prisma.$executeRaw`
+    UPDATE "Customer" SET "isActive" = false, "updatedAt" = NOW()
+    WHERE id = ${id} AND NOT EXISTS (
+      SELECT 1 FROM "Bill" WHERE "customerId" = ${id} AND status <> 'CANCELLED'
+      GROUP BY "customerId" HAVING SUM("totalAmount" - "amountPaid") > 0
+    )`;
+  if (!archived) throw conflict("Settle this customer's outstanding balance before archiving.");
+
 
   return ok({
     removed: false,

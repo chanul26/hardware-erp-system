@@ -24,7 +24,7 @@ async function requireAdmin() {
 // is enough to correct them — there is nothing to unwind.
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   { params }: { params: { id: string } }
 ) {
   try {
@@ -66,8 +66,14 @@ export async function DELETE(
       );
     }
 
-    await prisma.moneyTransaction.delete({
-      where: { id: params.id },
+    const body = await req.json().catch(() => ({}));
+    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    if (!reason || reason.length > 500) return NextResponse.json({ error: "Enter a reason of up to 500 characters." }, { status: 400 });
+    await prisma.$transaction(async tx => {
+      const entry = await tx.moneyTransaction.delete({ where: { id: params.id } });
+      await tx.moneyDeletion.create({
+        data: { transactionId: entry.id, deletedBy: session.user.id, reason, entry: JSON.parse(JSON.stringify(entry)) },
+      });
     });
 
     return NextResponse.json({ success: true });

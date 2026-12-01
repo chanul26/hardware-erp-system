@@ -1,3 +1,4 @@
+import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import RestockForm from "./RestockForm";
 
@@ -5,6 +6,7 @@ export const dynamic = "force-dynamic";
 
 
 export default async function PurchaseOrdersPage() {
+  const user = await requireManager();
   // Securely fetch data on the server before the page even loads
   const suppliers = await prisma.supplier.findMany({
     orderBy: { name: 'asc' }
@@ -24,7 +26,7 @@ export default async function PurchaseOrdersPage() {
       </div>
 
       {/* Inject the interactive client form and pass the data to it */}
-      <RestockForm suppliers={suppliers} items={items} />
+      <RestockForm key={user.id} userId={user.id} suppliers={suppliers} items={items} />
     </div>
   );
 }

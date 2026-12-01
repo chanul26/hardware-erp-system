@@ -28,6 +28,10 @@ export async function POST(req: Request) {
         }
       );
     }
+    if (!["ADMIN", "MANAGER"].includes(session.user.role)) {
+      return NextResponse.json({ error: "Manager access required." }, { status: 403 });
+    }
+
 
     const body =
       await req.json();
@@ -118,6 +122,11 @@ export async function POST(req: Request) {
       await prisma.$transaction(
         async (tx) => {
 
+          const reserved = await tx.warranty.updateMany({
+            where: { id: warrantyId, status: { notIn: ["VOID", "CLAIMED"] } },
+            data: { status: "CLAIMED" },
+          });
+          if (!reserved.count) return null;
           const created =
             await tx.warrantyClaim.create({
 
@@ -140,24 +149,11 @@ export async function POST(req: Request) {
 
             });
 
-          // Mark the warranty as claimed so it stops reading as simply
-          // "active" — the unit is in the claims process now.
-
-          await tx.warranty.update({
-
-            where: {
-              id: warrantyId,
-            },
-
-            data: {
-              status: "CLAIMED",
-            },
-
-          });
-
           return created;
         }
       );
+
+    if (!claim) return NextResponse.json({ error: "Warranty is void or already has an open claim." }, { status: 409 });
 
     return NextResponse.json(
       {

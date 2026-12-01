@@ -137,11 +137,7 @@ export const PUT = route("PUT /api/items", async (req) => {
       ...(body.warrantyEligible !== undefined
         ? {
             warrantyEligible: body.warrantyEligible,
-            // Turning eligibility off clears the default term too, so a later
-            // re-enable does not silently resurrect an old number.
-            defaultWarrantyMonths: body.warrantyEligible
-              ? (body.defaultWarrantyMonths ?? null)
-              : null,
+            defaultWarrantyMonths: body.defaultWarrantyMonths ?? undefined,
           }
         : {}),
       ...(body.requiresSerial !== undefined

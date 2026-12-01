@@ -1,5 +1,6 @@
 "use client";
 
+import { flushSync } from "react-dom";
 import { useEffect, useMemo, useState } from "react";
 import {
   BarChart,
@@ -12,6 +13,8 @@ import {
 
 type ReportData = {
   todayRevenue: number;
+  lowStockCount: number;
+  debtorCount: number;
   outstandingDebt: number;
   lowStockItems: {
     id: string;
@@ -163,6 +166,17 @@ type Supplier = {
 };
 
 export default function ReportsPage() {
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const before = () => flushSync(() => setPrinting(true));
+    const after = () => setPrinting(false);
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
   const [report, setReport] = useState<ReportData | null>(null);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
@@ -272,7 +286,7 @@ export default function ReportsPage() {
 // CHART DATA
 const chartData = [
   {
-    name: "Revenue",
+    name: "Collections",
     amount: report?.todayRevenue || 0,
   },
   {
@@ -423,7 +437,7 @@ if (loadError || !report) {
       {/* STATS */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="bg-green-500 text-white rounded-2xl p-6 shadow">
-          <p className="text-sm">Revenue</p>
+          <p className="text-sm">Collections</p>
           <h2 className="text-3xl font-bold mt-2">Rs. {report.todayRevenue}</h2>
         </div>
         <div className="bg-red-500 text-white rounded-2xl p-6 shadow">
@@ -432,11 +446,11 @@ if (loadError || !report) {
         </div>
         <div className="bg-yellow-400 rounded-2xl p-6 shadow">
           <p className="text-sm">Low Stock Items</p>
-          <h2 className="text-3xl font-bold mt-2">{report.lowStockItems.length}</h2>
+          <h2 className="text-3xl font-bold mt-2">{report.lowStockCount}</h2>
         </div>
         <div className="bg-blue-500 text-white rounded-2xl p-6 shadow">
           <p className="text-sm">Debtors</p>
-          <h2 className="text-3xl font-bold mt-2">{report.topDebtors.length}</h2>
+          <h2 className="text-3xl font-bold mt-2">{report.debtorCount}</h2>
         </div>
       </div>
 {report.upcomingCheques?.length > 0 && (
@@ -587,8 +601,8 @@ if (loadError || !report) {
             ) : (
               report.stockAdditions
                 .slice(
-                  (stockPage - 1) * STOCKS_PER_PAGE,
-                  stockPage * STOCKS_PER_PAGE
+                  printing ? 0 : (stockPage - 1) * STOCKS_PER_PAGE,
+                  printing ? undefined : stockPage * STOCKS_PER_PAGE
                 )
                 .map((po: any) => {
 
@@ -702,8 +716,8 @@ if (loadError || !report) {
           <tbody>
               {report.lowStockItems
                 .slice(
-                  (lowStockPage - 1) * LOW_STOCKS_PER_PAGE,
-                  lowStockPage * LOW_STOCKS_PER_PAGE
+                  printing ? 0 : (lowStockPage - 1) * LOW_STOCKS_PER_PAGE,
+                  printing ? undefined : lowStockPage * LOW_STOCKS_PER_PAGE
                 )
                 .map((item) => (
               <tr key={item.id} className="border-t">
@@ -783,8 +797,8 @@ if (loadError || !report) {
             ) : (
               filteredDebtors
                 .slice(
-                  (debtorPage - 1) * DEBTORS_PER_PAGE,
-                  debtorPage * DEBTORS_PER_PAGE
+                  printing ? 0 : (debtorPage - 1) * DEBTORS_PER_PAGE,
+                  printing ? undefined : debtorPage * DEBTORS_PER_PAGE
                 )
                 .map((debtor, index) => (
                 <tr key={index} className="border-t">
@@ -874,8 +888,8 @@ if (loadError || !report) {
             ) : (
               report.chequeReports
                 .slice(
-                  (chequePage - 1) * CHEQUES_PER_PAGE,
-                  chequePage * CHEQUES_PER_PAGE
+                  printing ? 0 : (chequePage - 1) * CHEQUES_PER_PAGE,
+                  printing ? undefined : chequePage * CHEQUES_PER_PAGE
                 )
                 .map((cheque) => (
                 <tr key={cheque.id} className="border-t">
@@ -987,8 +1001,8 @@ if (loadError || !report) {
             ) : (
               report.dailyBills
                 .slice(
-                  (billPage - 1) * BILLS_PER_PAGE,
-                  billPage * BILLS_PER_PAGE
+                  printing ? 0 : (billPage - 1) * BILLS_PER_PAGE,
+                  printing ? undefined : billPage * BILLS_PER_PAGE
                 )
                 .map((bill) => (
                               <tr key={bill.id} className="border-t">
@@ -1110,8 +1124,8 @@ if (loadError || !report) {
 
               report.returnedBills
                 ?.slice(
-                  (returnPage - 1) * RETURNS_PER_PAGE,
-                  returnPage * RETURNS_PER_PAGE
+                  printing ? 0 : (returnPage - 1) * RETURNS_PER_PAGE,
+                  printing ? undefined : returnPage * RETURNS_PER_PAGE
                 )
                 .map((bill) => (
 
@@ -1130,7 +1144,7 @@ if (loadError || !report) {
                     </td>
 
                     <td className="p-4">
-                      Rs. {bill.totalAmount}
+                      Rs. {bill.billItems.reduce((sum, line) => sum + (Number(line.quantity) < 0 ? -Number(line.totalPrice) : 0), 0).toFixed(2)}
                     </td>
 
                     <td className="p-4">

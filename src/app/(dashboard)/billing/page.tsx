@@ -1,5 +1,6 @@
 "use client";
 
+import { returnCredit } from "@/lib/return-credit";
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import {
@@ -36,6 +37,7 @@ interface CartItem {
   isReturn?: boolean;
   originalBillId?: string;
   originalBillItemId?: string;
+  warrantyIds?: string[];
 
   // ── Warranty ──
   // supplierWarrantyMonths is what the supplier actually gave for this batch;
@@ -67,6 +69,10 @@ interface InvoiceData {
 
 export default function BillingPage() {
   const { data: session } = useSession();
+  return session?.user?.id ? <BillingRegister key={session.user.id} userId={session.user.id} role={session.user.role} /> : null;
+}
+
+function BillingRegister({ userId, role }: { userId: string; role: string }) {
   
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [searchTerm, setSearchBase] = useState("");
@@ -82,6 +88,7 @@ export default function BillingPage() {
   const [batchSelectionItems, setBatchSelectionItems] = useState<CatalogItem[]>([]);
 
   const [customerQuery, setCustomerQuery] = useState("");
+  const [matchedQuery, setMatchedQuery] = useState("");
   const [customerResults, setCustomerResults] = useState<any[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<any | null>(null);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -101,6 +108,7 @@ export default function BillingPage() {
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [returnInvoiceNumber, setReturnInvoiceNumber] = useState("");
   const [fetchedBill, setFetchedBill] = useState<any | null>(null);
+  const [returnUnits, setReturnUnits] = useState<Record<string, string[]>>({});
   const [returnQuantities, setReturnQuantities] = useState<{ [itemId: string]: number }>({});
   const [returnLoading, setReturnLoading] = useState(false);
   const [returnError, setReturnError] = useState<string | null>(null);
@@ -113,22 +121,22 @@ export default function BillingPage() {
   // 1. Load Draft on Mount
   useEffect(() => {
     try {
-      const savedCart = localStorage.getItem("erp_cart");
-      const savedCustomer = localStorage.getItem("erp_customer");
-      const savedDiscount = localStorage.getItem("erp_discount");
+      const savedCart = localStorage.getItem(`erp_cart:${userId}`);
+      const savedCustomer = localStorage.getItem(`erp_customer:${userId}`);
+      const savedDiscount = localStorage.getItem(`erp_discount:${userId}`);
 
       if (savedCart) setCart(JSON.parse(savedCart));
       if (savedCustomer) setSelectedCustomer(JSON.parse(savedCustomer));
       if (savedDiscount) setDiscount(savedDiscount);
     } catch {
       // Corrupt or unavailable storage must not stop the till opening.
-      localStorage.removeItem("erp_cart");
-      localStorage.removeItem("erp_customer");
-      localStorage.removeItem("erp_discount");
+      localStorage.removeItem(`erp_cart:${userId}`);
+      localStorage.removeItem(`erp_customer:${userId}`);
+      localStorage.removeItem(`erp_discount:${userId}`);
     }
 
     setIsStateLoaded(true);
-  }, []);
+  }, [userId]);
 
   /**
    * A restored draft holds prices and stock levels captured when the item was
@@ -209,15 +217,15 @@ export default function BillingPage() {
   useEffect(() => {
     if (!isStateLoaded) return; // Prevent overwriting storage with empty initial state
 
-    localStorage.setItem("erp_cart", JSON.stringify(cart));
-    localStorage.setItem("erp_discount", discount);
+    localStorage.setItem(`erp_cart:${userId}`, JSON.stringify(cart));
+    localStorage.setItem(`erp_discount:${userId}`, discount);
     
     if (selectedCustomer) {
-      localStorage.setItem("erp_customer", JSON.stringify(selectedCustomer));
+      localStorage.setItem(`erp_customer:${userId}`, JSON.stringify(selectedCustomer));
     } else {
-      localStorage.removeItem("erp_customer");
+      localStorage.removeItem(`erp_customer:${userId}`);
     }
-  }, [cart, selectedCustomer, discount, isStateLoaded]);
+  }, [cart, selectedCustomer, discount, isStateLoaded, userId]);
 
   // 3. Clear Cart helper
   const clearCart = () => {
@@ -228,9 +236,9 @@ export default function BillingPage() {
     setCustomerQuery("");
     
     // Nuke the local storage drafts
-    localStorage.removeItem("erp_cart");
-    localStorage.removeItem("erp_customer");
-    localStorage.removeItem("erp_discount");
+    localStorage.removeItem(`erp_cart:${userId}`);
+    localStorage.removeItem(`erp_customer:${userId}`);
+    localStorage.removeItem(`erp_discount:${userId}`);
   };
   // ==========================================
 
@@ -301,7 +309,11 @@ export default function BillingPage() {
         signal: controller.signal,
       })
         .then((res) => res.json())
-        .then((json) => setCustomerResults(json?.data?.customers ?? []))
+        .then((json) => {
+          if (controller.signal.aborted || !json.success) return;
+          setCustomerResults(json.data.customers);
+          setMatchedQuery(customerQuery);
+        })
         .catch(() => {
           /* aborted or offline — leave the previous results in place */
         });
@@ -435,7 +447,7 @@ export default function BillingPage() {
   // FINANCIAL MATH
   const subtotal = cart.reduce((sum, item) => sum + (item.overridePrice ?? item.price) * item.quantity, 0);
   const numDiscount = parseFloat(discount) || 0;
-  const finalTotal = subtotal - numDiscount;
+  const finalTotal = Number((subtotal - numDiscount).toFixed(2));
 
   const belowCostItems = cart.filter(item => !item.isReturn && (item.overridePrice ?? item.price) < item.buyingPrice);
   const hasBelowCostItem = belowCostItems.length > 0;
@@ -500,6 +512,7 @@ export default function BillingPage() {
                   isReturn: true,
                   id: item.id,
                   originalBillItemId: item.originalBillItemId,
+                  warrantyIds: item.warrantyIds,
                   quantity: item.quantity,
                   price: item.overridePrice ?? item.price,
                 }
@@ -511,7 +524,7 @@ export default function BillingPage() {
                   // Blank slots are dropped; the server treats a missing serial
                   // as "not recorded" rather than an error.
                   serials: (item.serials ?? []).map((v) => v.trim()).filter(Boolean),
-                  warrantyMonths: item.warrantyMonths ?? null,
+                  warrantyMonths: item.warrantyMonths ?? 0,
                 }
           ),
           customerId: selectedCustomer?.id || undefined,
@@ -568,6 +581,7 @@ export default function BillingPage() {
       setReturnError("Please enter an invoice number");
       return;
     }
+    setReturnUnits({});
     setReturnLoading(true);
     setReturnError(null);
     setFetchedBill(null);
@@ -598,7 +612,8 @@ export default function BillingPage() {
         batchId: null,
         id: item.itemId,
         name: `(RETURN) ${item.item?.name}`,
-        price: parseFloat(item.unitPrice),
+        price: returnCredit(item.lineCents, item.quantity, item.returnedQty, returnQuantities[item.id], item.refundedAmount) / returnQuantities[item.id],
+        warrantyIds: returnUnits[item.id],
         buyingPrice: parseFloat(item.item?.buyingPrice || 0),
         quantity: -returnQuantities[item.id], 
         maxStock: item.quantity, 
@@ -612,6 +627,13 @@ export default function BillingPage() {
       return;
     }
 
+    for (const item of fetchedBill.billItems) {
+      const qty = returnQuantities[item.id];
+      if (qty && item.warranties.length && qty < item.availableToReturn && (returnUnits[item.id]?.length ?? 0) !== qty) {
+        setReturnError("Select each unit being returned.");
+        return;
+      }
+    }
     setCart([...cart, ...itemsToReturn]);
     setIsReturnModalOpen(false);
     setReturnInvoiceNumber("");
@@ -930,7 +952,7 @@ export default function BillingPage() {
                 <div className="relative">
                   <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
                   <input type="text" placeholder="Search Name or NIC" value={customerQuery} onChange={(e) => { setCustomerQuery(e.target.value); setIsDropdownOpen(true); }} className="w-full rounded-md border border-input bg-background pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-primary" />
-                  {isDropdownOpen && customerQuery.length > 1 && (
+                  {isDropdownOpen && customerQuery.length > 1 && matchedQuery === customerQuery && (
                     <div className="absolute z-50 w-full mt-1 bg-white border border-border rounded-md shadow-xl max-h-48 overflow-y-auto">
                       {customerResults.length > 0 ? (
                         customerResults.map((c) => (
@@ -990,7 +1012,7 @@ export default function BillingPage() {
               </div>
             )}
 
-            {session?.user.role !== "CASHIER" && (
+            {role !== "CASHIER" && (
               <button onClick={() => { setIsReturnModalOpen(true); setReturnInvoiceNumber(""); setFetchedBill(null); setReturnQuantities({}); }} className="w-full py-2 rounded-lg font-semibold bg-amber-600 text-white hover:bg-amber-700 text-sm">
                 Process Customer Return
               </button>
@@ -1154,6 +1176,16 @@ export default function BillingPage() {
                             <p className="text-sm font-medium">{item.item?.name}</p>
                             <p className="text-xs text-muted-foreground">Bought at Rs. {parseFloat(item.unitPrice).toFixed(2)}</p>
                           </div>
+                          {returnQuantities[item.id] > 0 && returnQuantities[item.id] < availableToReturn &&
+                            item.warranties.map((w: { id: string; serialNumber: string | null; warrantyNumber: string }) => (
+                              <label key={w.id} className="text-xs">
+                                <input type="checkbox" checked={(returnUnits[item.id] ?? []).includes(w.id)}
+                                  onChange={e => {
+                                    const selected = returnUnits[item.id] ?? [];
+                                    setReturnUnits({ ...returnUnits, [item.id]: e.target.checked ? [...selected, w.id] : selected.filter(id => id !== w.id) });
+                                  }} /> {w.serialNumber ?? w.warrantyNumber}
+                              </label>
+                            ))}
                           <div className="flex items-center gap-2">
                             <input
                               type="number"
@@ -1198,8 +1230,7 @@ export default function BillingPage() {
         <div className="hidden print:block font-mono text-black bg-white w-[80mm] p-4 text-sm leading-tight fixed top-0 left-0 z-[9999]">
           <div className="text-center mb-4">
             <h1 className="font-bold text-xl">HARDWARE ERP</h1>
-            <p>123 Main Road, Panadura</p>
-            <p>Tel: 011-2345678</p>
+
           </div>
           <div className="border-b border-dashed border-black pb-2 mb-2">
             <p>Invoice: {lastInvoice.billNumber}</p>
@@ -1210,7 +1241,8 @@ export default function BillingPage() {
               <tr className="border-b border-dashed border-black">
                 <th className="font-normal w-1/2 pb-1">Item</th>
                 <th className="font-normal w-1/4 pb-1 text-center">Qty</th>
-                <th className="font-normal w-1/4 pb-1 text-right">Price</th>
+                <th className="font-normal w-1/4 pb-1 text-right">Unit price</th>
+                <th className="text-right">Amount</th>
               </tr>
             </thead>
             <tbody>
@@ -1218,6 +1250,7 @@ export default function BillingPage() {
                 <tr key={item.id}>
                   <td className="pt-1">{item.name.substring(0, 14)}</td>
                   <td className="pt-1 text-center">{item.quantity}</td>
+                  <td className="pt-1 text-right">{item.price.toFixed(2)}</td>
                   <td className="pt-1 text-right">{(item.price * item.quantity).toFixed(2)}</td>
                 </tr>
               ))}

@@ -1,3 +1,4 @@
+import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import InventoryClient from "./InventoryClient";
 
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 const DEFAULT_PURPOSES = ["Machine 1", "Machine 2", "Machine 3", "Manual Mixing"];
 
 export default async function InventoryPage() {
+  await requireManager();
   const [items, usedPurposes] = await Promise.all([
     prisma.item.findMany({
       where: { isActive: true },

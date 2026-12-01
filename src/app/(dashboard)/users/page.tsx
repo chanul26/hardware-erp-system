@@ -233,7 +233,7 @@ export default function UsersPage() {
                 placeholder="At least 10 characters"
               />
               <p className="text-xs text-muted-foreground">
-                Minimum 10 characters. Ask them to change it after signing in.
+                Minimum 10 characters. An administrator can reset it from this screen.
               </p>
             </div>
 

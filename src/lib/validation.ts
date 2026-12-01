@@ -133,6 +133,7 @@ const returnLineSchema = z.object({
   isReturn: z.literal(true),
   id,
   originalBillItemId: id,
+  warrantyIds: z.array(id).optional(),
   // Return lines carry a negative quantity by convention.
   quantity: z
     .number()
@@ -284,9 +285,15 @@ export const settleSupplierSchema = z
      * cash" often means the owner's wallet or a bank transfer, and is routinely
      * split — so this is an amount, not a flag.
      */
+    chequeNumber: optionalText(80),
+    bankName: optionalText(100),
+    chequeDate: optionalDate,
     drawerAmount: money.default(0),
   })
   .superRefine((val, ctx) => {
+    if (val.method === "CHEQUE" && (!val.chequeNumber || !val.bankName || !val.chequeDate || Number.isNaN(Date.parse(val.chequeDate)))) {
+      ctx.addIssue({ code: "custom", path: ["chequeNumber"], message: "Enter the cheque number, bank and date." });
+    }
     if (val.drawerAmount > val.amount) {
       ctx.addIssue({
         code: "custom",

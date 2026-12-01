@@ -392,3 +392,25 @@ describe("Restock keeps inventory consistent", () => {
     expect(await prisma.purchaseOrder.count()).toBe(0);
   });
 });
+
+it("bounces a single supplier cheque covering two deliveries exactly once", async () => {
+  const supplier = await makeSupplier();
+  const item = await makeItem();
+  for (const quantity of [1, 2]) {
+    const result = await restockPost(jsonRequest("/api/restock", {
+      supplierId: supplier.id, items: [{ itemId: item.id, quantity, unitCost: 100, sellingPrice: 150 }],
+    }), {});
+    expect(result.ok).toBe(true);
+  }
+  const payment = await supplierSettle(jsonRequest("/api/suppliers/settle", {
+    supplierId: supplier.id, amount: 300, method: "CHEQUE", bankName: "Test Bank",
+    chequeNumber: "TEST-SPLIT", chequeDate: "2026-09-01",
+  }), {});
+  expect(payment.ok).toBe(true);
+  const cheque = await prisma.supplierCheque.findFirstOrThrow();
+  expect(Number(cheque.amount)).toBe(300);
+  const bounce = () => chequeReturn(jsonRequest("/api/cheques/return", { chequeId: cheque.id }, "PATCH"), {});
+  const results = await Promise.all([bounce(), bounce()]);
+  expect(results.map(r => r.status).sort()).toEqual([200, 409]);
+  expect(await listedSupplierDebt(supplier.id)).toBe(300);
+});

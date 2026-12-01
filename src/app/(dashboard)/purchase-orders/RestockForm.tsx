@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Calculator, Barcode, X, Package, Search, Plus, Loader2, ShoppingCart, Trash2, ShieldCheck } from "lucide-react";
 
-export default function RestockForm({ suppliers, items: initialItems }: { suppliers: any[], items: any[] }) {
+export default function RestockForm({ suppliers, items: initialItems, userId }: { userId: string, suppliers: any[], items: any[] }) {
   const router = useRouter();
   
   // Master Catalog State
@@ -60,22 +60,22 @@ export default function RestockForm({ suppliers, items: initialItems }: { suppli
 
   // 1. Load Draft on Mount
   useEffect(() => {
-    const savedCart = localStorage.getItem("erp_po_cart");
-    const savedSupplier = localStorage.getItem("erp_po_supplier");
+    const savedCart = localStorage.getItem(`erp_po_cart:${userId}`);
+    const savedSupplier = localStorage.getItem(`erp_po_supplier:${userId}`);
 
     if (savedCart) setDeliveryCart(JSON.parse(savedCart));
     if (savedSupplier) setSupplierId(savedSupplier);
 
     setIsStateLoaded(true);
-  }, []);
+  }, [userId]);
 
   // 2. Save Draft on Change
   useEffect(() => {
     if (!isStateLoaded) return; 
 
-    localStorage.setItem("erp_po_cart", JSON.stringify(deliveryCart));
-    localStorage.setItem("erp_po_supplier", supplierId);
-  }, [deliveryCart, supplierId, isStateLoaded]);
+    localStorage.setItem(`erp_po_cart:${userId}`, JSON.stringify(deliveryCart));
+    localStorage.setItem(`erp_po_supplier:${userId}`, supplierId);
+  }, [deliveryCart, supplierId, isStateLoaded, userId]);
 
   // 3. Clear Cart helper
   const clearPOCart = () => {
@@ -89,8 +89,8 @@ export default function RestockForm({ suppliers, items: initialItems }: { suppli
     setDrawerAmount("");
     
     // Nuke the local storage drafts
-    localStorage.removeItem("erp_po_cart");
-    localStorage.removeItem("erp_po_supplier");
+    localStorage.removeItem(`erp_po_cart:${userId}`);
+    localStorage.removeItem(`erp_po_supplier:${userId}`);
   };
   // ==========================================
 
@@ -105,7 +105,7 @@ export default function RestockForm({ suppliers, items: initialItems }: { suppli
   // funded some of this, never more.
   const cashPortion =
     paymentMethod === "CASH"
-      ? totalBillAmount
+      ? Number(cashAmount || totalBillAmount)
       : paymentMethod === "MIXED"
       ? Number(cashAmount || 0)
       : 0;
@@ -241,7 +241,8 @@ export default function RestockForm({ suppliers, items: initialItems }: { suppli
     try {
       const res = await fetch(`/api/cheques/by-date?date=${chequeDate}`);
       const data = await res.json();
-      setExistingCheques(data.data || []);
+      if (!res.ok || !Array.isArray(data.data)) throw new Error("Cheque availability could not be verified.");
+      setExistingCheques(data.data);
       setShowChequeModal(true);
     } catch (error) {
       console.error(error);
@@ -654,12 +655,12 @@ export default function RestockForm({ suppliers, items: initialItems }: { suppli
               </div>
             )}
 
-            {paymentMethod === "MIXED" && (
+            {(paymentMethod === "MIXED" || paymentMethod === "CASH") && (
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">Amount Paid by Cash</label>
                 <input
                   type="number" min="0" step="0.01" value={cashAmount} onChange={(e) => setCashAmount(e.target.value)}
-                  className="w-full border border-gray-300 rounded-md p-2.5" placeholder="Enter cash amount"
+                  className="w-full border border-gray-300 rounded-md p-2.5" placeholder={paymentMethod === "CASH" ? String(totalBillAmount) : "Enter cash amount"}
                 />
               </div>
             )}
@@ -697,7 +698,7 @@ export default function RestockForm({ suppliers, items: initialItems }: { suppli
               <div className="bg-orange-50 border border-orange-200 rounded-lg p-3">
                 <p className="text-sm font-medium text-orange-700 flex justify-between">
                   <span>Remaining Supplier Debt</span>
-                  <span>Rs. {(totalBillAmount - Number(cashAmount || 0)).toFixed(2)}</span>
+                  <span>Rs. {(totalBillAmount - cashPortion - (paymentMethod === "CASH" ? 0 : chequeAmount)).toFixed(2)}</span>
                 </p>
               </div>
             )}

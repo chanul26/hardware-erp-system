@@ -1,3 +1,4 @@
+import { refundableLines, returnCredit } from "@/lib/return-credit";
 import { Prisma, StockMovementType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { badRequest, conflict, forbidden, ok, parseBody, route } from "@/lib/api";
@@ -160,12 +161,17 @@ async function prepareSaleLine(
 /** Resolves a return line, restoring stock to the batch it originally came from. */
 async function prepareReturnLine(
   tx: Tx,
-  line: { id: string; originalBillItemId: string; quantity: number },
+  line: { id: string; originalBillItemId: string; quantity: number; warrantyIds?: string[] },
   userId: string
 ): Promise<{ lines: PreparedLine[]; movements: (billId: string) => Promise<void> }> {
+  await tx.$queryRaw`SELECT id FROM "BillItem" WHERE id = ${line.originalBillItemId} FOR UPDATE`;
   const original = await tx.billItem.findUnique({
     where: { id: line.originalBillItemId },
-    include: { item: { select: { id: true, name: true } } },
+    include: {
+      item: { select: { id: true, name: true } },
+      bill: { select: { discount: true, billItems: { select: { id: true, quantity: true, totalPrice: true } } } },
+      warranties: { where: { status: { not: "VOID" } }, select: { id: true } },
+    },
   });
 
   if (!original) throw badRequest("The original invoice line could not be found.");
@@ -177,7 +183,8 @@ async function prepareReturnLine(
   // Return quantities arrive negative; work with the magnitude.
   const returning = dec(line.quantity).abs();
   const alreadyReturned = original.returnedQty;
-  const sold = original.quantity.abs();
+  const sold = original.quantity;
+  if (sold.lte(0)) throw badRequest("Only original sale lines can be returned.");
 
   if (alreadyReturned.plus(returning).gt(sold)) {
     const left = sold.minus(alreadyReturned);
@@ -186,9 +193,24 @@ async function prepareReturnLine(
     );
   }
 
+  if (original.warranties.length) {
+    const ids = alreadyReturned.plus(returning).eq(sold)
+      ? original.warranties.map(w => w.id)
+      : [...new Set(line.warrantyIds ?? [])];
+    if (!returning.isInteger() || (returning.lt(sold.minus(alreadyReturned)) && ids.length !== Number(returning))
+        || ids.some(id => !original.warranties.some(w => w.id === id))) {
+      throw badRequest("Select the warranty of each unit being returned.");
+    }
+    await tx.warranty.updateMany({ where: { billItemId: original.id, id: { in: ids } }, data: { status: "VOID" } });
+  }
+
+  const credits = refundableLines(original.bill.billItems, Number(original.bill.discount));
+  const credit = dec(returnCredit(credits.get(original.id) ?? 0, Number(sold), Number(alreadyReturned), Number(returning), Number(original.refundedAmount)));
+  const unitPrice = credit.div(returning).toDecimalPlaces(2);
+
   await tx.billItem.update({
     where: { id: original.id },
-    data: { returnedQty: { increment: returning } },
+    data: { returnedQty: { increment: returning }, refundedAmount: { increment: credit } },
   });
 
   if (original.batchId) {
@@ -196,8 +218,6 @@ async function prepareReturnLine(
   }
 
   // Refund at the price actually charged, never at a client-supplied price.
-  const unitPrice = original.unitPrice;
-
   const balance = await adjustStock(tx, original.itemId, returning, original.item.name);
 
   const movements = async (billId: string) => {
@@ -221,7 +241,7 @@ async function prepareReturnLine(
         quantity: returning.negated(),
         unitPrice,
         buyingPrice: original.buyingPrice,
-        totalPrice: unitPrice.mul(returning.negated()),
+        totalPrice: credit.negated(),
         // Returns never issue a warranty.
         warrantyMonths: null,
         supplierId: null,
@@ -313,7 +333,7 @@ export const POST = route("POST /api/bills", async (req) => {
       const discount = dec(body.discount);
       const tax = dec(body.tax);
 
-      if (discount.gt(subtotal) && subtotal.gt(0)) {
+      if (discount.gt(0) && discount.gt(subtotal)) {
         throw badRequest("Discount cannot be greater than the subtotal.");
       }
 
@@ -321,6 +341,10 @@ export const POST = route("POST /api/bills", async (req) => {
 
       const amountPaid =
         body.amountPaid === undefined ? totalAmount : dec(body.amountPaid);
+
+      if ((totalAmount.gte(0) && amountPaid.lt(0)) || (totalAmount.lt(0) && !amountPaid.eq(totalAmount))) {
+        throw badRequest("Payment must match the refund or fall within the sale total.");
+      }
 
       if (amountPaid.gt(totalAmount) && totalAmount.gte(0)) {
         // Overpayment is change given at the till, not a larger payment record.

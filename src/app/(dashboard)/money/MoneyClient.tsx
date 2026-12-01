@@ -877,7 +877,7 @@ export default function MoneyClient() {
       {countOpen && summary?.cashInHand !== null && summary && (
         <CashCountDialog
           date={date}
-          expected={summary.cashInHand as number}
+          expected={(summary.cashInHand as number) - (summary.cashCount?.variance ?? 0)}
           todaysCount={summary.cashCount}
           onClose={() => setCountOpen(false)}
           onCounted={load}

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { parseDayParam, startOfDay, toDayString } from "@/lib/money";
+import { endOfDay, parseDayParam, startOfDay, toDayString } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -91,8 +91,9 @@ export async function PUT(req: Request) {
       );
     }
 
+    if (startDate > new Date()) return NextResponse.json({ error: "Choose today or an earlier date." }, { status: 400 });
     const data = {
-      cashTrackingStartDate: startDate,
+      cashTrackingStartDate: toDayString(startDate) === toDayString(new Date()) ? new Date() : endOfDay(startDate),
       openingCashFloat: Math.round(float * 100) / 100,
     };
 

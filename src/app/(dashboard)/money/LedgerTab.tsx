@@ -109,7 +109,8 @@ export default function LedgerTab({
   }, [load]);
 
   const remove = async (id: string) => {
-    if (!confirm("Delete this entry? Balances will re-calculate without it.")) {
+    const reason = prompt("Why should this entry be removed? Its audit record will be retained.")?.trim();
+    if (!reason) {
       return;
     }
 
@@ -119,6 +120,8 @@ export default function LedgerTab({
     try {
       const res = await fetch(`/api/money/transactions/${id}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
       });
       const json = await res.json();
 

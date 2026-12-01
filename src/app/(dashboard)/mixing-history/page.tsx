@@ -1,3 +1,4 @@
+import { requireManager } from "@/lib/authz";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 
@@ -17,6 +18,7 @@ type Props = {
 export default async function MixingHistoryPage({
   searchParams,
 }: Props) {
+  await requireManager();
 
   const params =
     await searchParams;
@@ -35,12 +37,16 @@ export default async function MixingHistoryPage({
 
   const ITEMS_PER_PAGE = 10;
 
-  const purposeOptions = [
+  const recordedPurposes = await prisma.stockMovement.findMany({
+    where: { type: "MIXING", purpose: { not: null } }, distinct: ["purpose"], select: { purpose: true },
+  });
+  const purposeOptions = Array.from(new Set([
     "Machine 1",
     "Machine 2",
     "Machine 3",
     "Manual Mixing",
-  ];
+    ...recordedPurposes.flatMap(row => row.purpose ? [row.purpose] : []),
+  ]));
 
   const whereCondition: any = {
     type: "MIXING",
@@ -281,7 +287,7 @@ export default async function MixingHistoryPage({
               </th>
 
               <th className="p-4 font-medium text-gray-600 text-right">
-                Cost
+                Current unit cost
               </th>
 
               <th className="p-4 font-medium text-gray-600">

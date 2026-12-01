@@ -68,9 +68,7 @@ export default function InventoryTable({ items, purposes }: Props) {
           reorderLevel: item.reorderLevel,
           sellingPrice: item.sellingPrice,
           warrantyEligible: enabling,
-          defaultWarrantyMonths: enabling
-            ? (item.defaultWarrantyMonths ?? 12)
-            : null,
+          defaultWarrantyMonths: item.defaultWarrantyMonths ?? (enabling ? 12 : null),
         }),
       });
 

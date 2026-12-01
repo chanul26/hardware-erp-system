@@ -50,6 +50,10 @@ export async function PATCH(
         }
       );
     }
+    if (!["ADMIN", "MANAGER"].includes(session.user.role)) {
+      return NextResponse.json({ error: "Manager access required." }, { status: 403 });
+    }
+
 
     const body =
       await req.json();
@@ -223,14 +227,14 @@ export async function PATCH(
 
             if (stillOpen === 0) {
 
-              await tx.warranty.update({
+              await tx.warranty.updateMany({
 
                 where: {
-                  id: claim.warrantyId,
+                  id: claim.warrantyId, status: "CLAIMED",
                 },
 
                 data: {
-                  status: "ACTIVE",
+                  status: ["REFUND", "REPLACE"].includes(claim.resolution ?? "") ? "VOID" : "ACTIVE",
                 },
 
               });

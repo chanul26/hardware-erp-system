@@ -1,3 +1,4 @@
+import { refundableLines } from "@/lib/return-credit";
 import { prisma } from "@/lib/prisma";
 import { badRequest, notFound, ok, parseQuery, route } from "@/lib/api";
 import { requireManager } from "@/lib/authz";
@@ -19,7 +20,7 @@ export const GET = route("GET /api/bills/return", async (req) => {
     where: { billNumber },
     include: {
       billItems: {
-        include: { item: { select: { id: true, name: true, unit: true } } },
+        include: { warranties: { where: { status: { not: "VOID" } }, select: { id: true, serialNumber: true, warrantyNumber: true } }, item: { select: { id: true, name: true, unit: true } } },
       },
       customer: { select: { id: true, name: true, phone: true } },
     },
@@ -29,6 +30,7 @@ export const GET = route("GET /api/bills/return", async (req) => {
 
   // Only original sale lines can be returned; the negative lines on this bill
   // are themselves returns.
+  const credits = refundableLines(bill.billItems, Number(bill.discount));
   const returnable = bill.billItems
     .filter((line) => line.quantity.gt(0))
     .map((line) => ({
@@ -36,6 +38,9 @@ export const GET = route("GET /api/bills/return", async (req) => {
       itemId: line.itemId,
       item: line.item,
       quantity: Number(line.quantity),
+      refundedAmount: Number(line.refundedAmount),
+      lineCents: credits.get(line.id),
+      warranties: line.warranties,
       returnedQty: Number(line.returnedQty),
       unitPrice: Number(line.unitPrice),
       availableToReturn: Number(line.quantity.minus(line.returnedQty)),

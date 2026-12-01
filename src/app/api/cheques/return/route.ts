@@ -30,7 +30,7 @@ export const PATCH = route("PATCH /api/cheques/return", async (req) => {
           supplierId: true,
           purchaseOrderId: true,
           method: true,
-          reversesId: true,
+          chequeGroup: true,
         },
       },
     },
@@ -47,30 +47,33 @@ export const PATCH = route("PATCH /api/cheques/return", async (req) => {
   }
 
   const result = await prisma.$transaction(async (tx) => {
-    await tx.supplierCheque.update({
-      where: { id: cheque.id },
+    const updated = await tx.supplierCheque.updateMany({
+      where: { id: cheque.id, status: cheque.status },
       data: { status: ChequeStatus.BOUNCED },
     });
 
+    if (!updated.count) throw conflict("Cheque status changed. Refresh before processing it again.");
+
     const original = cheque.supplierPayment;
 
-    // Reverse the money: an equal and opposite payment row.
-    await tx.supplierPayment.create({
-      data: {
-        purchaseOrderId: original.purchaseOrderId,
-        supplierId: original.supplierId,
-        amount: original.amount.negated(),
-        method: original.method,
-        reference: `Reversal of bounced cheque ${cheque.chequeNumber}`,
-        reversesId: original.id,
-      },
-    });
-
-    const state = await syncPurchaseOrderPaymentState(tx, original.purchaseOrderId);
+    const allocations = original.chequeGroup
+      ? await tx.supplierPayment.findMany({ where: { chequeGroup: original.chequeGroup }, orderBy: { purchaseOrderId: "asc" } })
+      : [original];
+    for (const payment of allocations) {
+      await tx.supplierPayment.create({
+        data: {
+          purchaseOrderId: payment.purchaseOrderId, supplierId: payment.supplierId,
+          amount: payment.amount.negated(), method: payment.method,
+          reference: `Reversal of bounced cheque ${cheque.chequeNumber}`, reversesId: payment.id,
+        },
+      });
+      await syncPurchaseOrderPaymentState(tx, payment.purchaseOrderId);
+    }
+    const state = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: original.purchaseOrderId } });
 
     return {
       chequeNumber: cheque.chequeNumber,
-      reversedAmount: Number(original.amount),
+      reversedAmount: Number(cheque.amount),
       purchaseOrderId: original.purchaseOrderId,
       paymentStatus: state.paymentStatus,
       amountPaid: Number(state.amountPaid),

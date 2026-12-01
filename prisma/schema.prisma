@@ -266,6 +266,7 @@ model BillItem {
   itemId      String
   batchId     String?
   quantity    Decimal @db.Decimal(12, 3)
+  refundedAmount Decimal @default(0) @db.Decimal(12, 2)
   returnedQty Decimal @default(0) @db.Decimal(12, 3)
   unitPrice   Decimal @db.Decimal(12, 2)
   /// Cost of goods at the moment of sale, captured from the batch so that
@@ -371,6 +372,8 @@ model PurchaseItem {
 }
 
 model SupplierPayment {
+  chequeGroup String?
+  @@index([chequeGroup])
   id              String        @id @default(uuid())
   purchaseOrderId String
   supplierId      String
@@ -709,4 +712,12 @@ model MoneySettings {
   openingCashFloat Decimal @default(0) @db.Decimal(14, 2)
 
   updatedAt DateTime @default(now()) @updatedAt
+}
+
+model MoneyDeletion {
+  transactionId String @id
+  deletedAt DateTime @default(now())
+  deletedBy String
+  reason String
+  entry Json
 }

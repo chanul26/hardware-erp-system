@@ -1,5 +1,6 @@
 "use client";
 
+import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 
 type Customer = {
@@ -12,6 +13,8 @@ type Customer = {
 };
 
 export default function CustomersPage() {
+  const { data: session } = useSession();
+  const canManage = ["ADMIN", "MANAGER"].includes(session?.user.role ?? "");
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -267,7 +270,7 @@ export default function CustomersPage() {
                     ✏️ Edit
                   </button>
 
-                  {c.totalDebt > 0 && (
+                  {canManage && c.totalDebt > 0 && (
                     <button
                       onClick={() => { setSelectedDebtor(c); setSettleAmount(""); setSettleOpen(true); }}
                       className="bg-green-600 text-white px-2 py-1 rounded text-sm font-bold"
@@ -276,12 +279,12 @@ export default function CustomersPage() {
                     </button>
                   )}
 
-                  <button
+                  {canManage && c.totalDebt === 0 && <button
                     onClick={() => handleDelete(c.id, c.name)}
                     className="bg-red-500 text-white px-2 py-1 rounded"
                   >
                     🗑 Remove
-                  </button>
+                  </button>}
                 </td>
               </tr>
             ))
@@ -304,7 +307,7 @@ export default function CustomersPage() {
         </span>
 
         <button
-          disabled={page === totalPages}
+          disabled={page >= totalPages}
           onClick={() => setPage(page + 1)}
           className="border px-3 py-1 rounded disabled:opacity-40"
         >

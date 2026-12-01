@@ -47,7 +47,7 @@ export default function CashCountDialog({
   onCounted: () => void;
 }) {
   const [counted, setCounted] = useState("");
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(todaysCount?.reason ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<CashCount[]>([]);

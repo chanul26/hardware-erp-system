@@ -1,5 +1,6 @@
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/lib/auth";
+import { redirect } from "next/navigation";
 import { Hammer } from "lucide-react";
 import { LogoutButton } from "@/components/auth/logout-button";
 import NavLinks from "@/components/nav/NavLinks";
@@ -11,7 +12,8 @@ export default async function DashboardLayout({
 }) {
   // 1. Securely fetch the session on the server
   const session = await getServerSession(authOptions);
-  const role = (session?.user?.role || "CASHIER") as "ADMIN" | "MANAGER" | "CASHIER";
+  if (!session?.user) redirect("/?reauth=1");
+  const role = session.user.role as "ADMIN" | "MANAGER" | "CASHIER";
 
   return (
     <div className="flex min-h-screen bg-background">

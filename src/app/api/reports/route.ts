@@ -25,13 +25,16 @@ function startOfRange(range: "today" | "week" | "month" | "year"): Date {
       from.setHours(0, 0, 0, 0);
       break;
     case "week":
-      from.setDate(from.getDate() - 7);
+      from.setDate(from.getDate() - (from.getDay() + 6) % 7);
+      from.setHours(0, 0, 0, 0);
       break;
     case "month":
-      from.setMonth(from.getMonth() - 1);
+      from.setDate(1);
+      from.setHours(0, 0, 0, 0);
       break;
     case "year":
-      from.setFullYear(from.getFullYear() - 1);
+      from.setMonth(0, 1);
+      from.setHours(0, 0, 0, 0);
       break;
   }
 
@@ -57,6 +60,7 @@ export const GET = route("GET /api/reports", async (req) => {
     billedAgg,
     paidAgg,
     lowStockItems,
+    lowStockCount,
     billsByCustomer,
     paymentsByCustomer,
     stockAdditions,
@@ -99,6 +103,7 @@ export const GET = route("GET /api/reports", async (req) => {
        LIMIT 50
     `,
 
+    prisma.$queryRaw<{ count: number }[]>`SELECT count(*)::int AS count FROM "Item" WHERE "isActive" AND "stockQty" <= "reorderLevel"`,
     // Debtors computed by the database, not by loading every bill into memory.
     prisma.bill.groupBy({
       by: ["customerId"],
@@ -230,19 +235,19 @@ export const GET = route("GET /api/reports", async (req) => {
       ),
     }))
     .filter((row) => row.amount.gt(0))
-    .sort((a, b) => b.amount.comparedTo(a.amount))
-    .slice(0, 10);
+    .sort((a, b) => b.amount.comparedTo(a.amount));
 
-  const debtorNames = debtorTotals.length
+  const topTen = debtorTotals.slice(0, 10);
+  const debtorNames = topTen.length
     ? await prisma.customer.findMany({
-        where: { id: { in: debtorTotals.map((d) => d.customerId) } },
+        where: { id: { in: topTen.map((d) => d.customerId) } },
         select: { id: true, name: true },
       })
     : [];
 
   const nameById = new Map(debtorNames.map((c) => [c.id, c.name]));
 
-  const topDebtors = debtorTotals.map((row) => ({
+  const topDebtors = topTen.map((row) => ({
     id: row.customerId,
     name: nameById.get(row.customerId) ?? "Unknown",
     amount: Number(row.amount),
@@ -265,6 +270,8 @@ export const GET = route("GET /api/reports", async (req) => {
       stockQty: Number(item.stockQty),
     })),
     topDebtors,
+    debtorCount: debtorTotals.length,
+    lowStockCount: lowStockCount[0].count,
     stockAdditions: stock.rows,
     dailyBills: bills.rows,
     chequeReports: cheques.rows,

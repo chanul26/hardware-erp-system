@@ -216,7 +216,7 @@ export async function POST(req: Request) {
       now.getHours(),
       now.getMinutes(),
       now.getSeconds(),
-      0
+      now.getMilliseconds()
     );
 
     const transaction = await prisma.moneyTransaction.create({
